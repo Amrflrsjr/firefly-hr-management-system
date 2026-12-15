@@ -80,6 +80,34 @@ const EARNING_ITEMS: ParameterItem[] = [
     unit: "hrs",
     max: 80,
   },
+  {
+    label: "Sunday",
+    key: "sundayHours",
+    step: "1",
+    unit: "hrs",
+    max: 48,
+  },
+  {
+    label: "Regular holiday (Sunday hours)",
+    key: "regularHolidaySundayHours",
+    step: "1",
+    unit: "hrs",
+    max: 48,
+  },
+  {
+    label: "Special holiday (Sunday hours)",
+    key: "specialHolidaySundayHours",
+    step: "1",
+    unit: "hrs",
+    max: 48,
+  },
+  {
+    label: "Unworked regular holidays",
+    key: "unworkedRegularHolidayDays",
+    step: "1",
+    unit: "days",
+    max: 16,
+  },
 ];
 
 const DEDUCTION_ITEMS: ParameterItem[] = [
@@ -837,6 +865,7 @@ export default function PayrollGenerator() {
                     <dl className="divide-y divide-slate-100">
                       <Line label="Basic pay" value={estimate.basicPay} />
                       <Line label="Overtime" value={estimate.overtimePay} />
+                      <Line label="Sunday pay" value={estimate.sundayPay} />
                       <Line
                         label="Regular holiday"
                         value={estimate.regularHolidayPay}

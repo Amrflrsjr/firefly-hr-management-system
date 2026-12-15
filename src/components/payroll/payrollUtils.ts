@@ -15,38 +15,58 @@ export interface PayrollParams {
   daysWorked: number;
   approvedLeaveHours: number;
   overtimeHours: number;
+
+  sundayHours: number;
+
   regularHolidayHours: number;
+  regularHolidaySundayHours: number;
+
   specialNonWorkingHours: number;
+  specialHolidaySundayHours: number;
+
+  unworkedRegularHolidayDays: number;
+
   lateHours: number;
   undertimeHours: number;
   absentDays: number;
   cashAdvanceDeduction: number;
 }
+
 export type PayrollParamKey = keyof PayrollParams;
 
 export const EMPTY_PARAMS: PayrollParams = {
   daysWorked: 0,
   approvedLeaveHours: 0,
   overtimeHours: 0,
+
+  sundayHours: 0,
+
   regularHolidayHours: 0,
+  regularHolidaySundayHours: 0,
+
   specialNonWorkingHours: 0,
+  specialHolidaySundayHours: 0,
+
+  unworkedRegularHolidayDays: 0,
+
   lateHours: 0,
   undertimeHours: 0,
   absentDays: 0,
   cashAdvanceDeduction: 0,
 };
 
-/** Coerces an API response into a fully-numeric params object (no nulls/undefined). */
 export function normalizeParams(data: unknown): PayrollParams {
   const src = (data ?? {}) as Record<string, unknown>;
   const out = { ...EMPTY_PARAMS };
-  (Object.keys(out) as PayrollParamKey[]).forEach((k) => {
-    if (k === "cashAdvanceDeduction") {
-      out[k] = 0;
+
+  (Object.keys(out) as PayrollParamKey[]).forEach((key) => {
+    if (key === "cashAdvanceDeduction") {
+      out[key] = 0;
     } else {
-      out[k] = Number(src[k]) || 0;
+      out[key] = Number(src[key]) || 0;
     }
   });
+
   return out;
 }
 
@@ -54,6 +74,7 @@ export const AMOUNT_KEYS = [
   "dailySalary",
   "basicPay",
   "overtimePay",
+  "sundayPay",
   "regularHolidayPay",
   "specialHolidayPay",
   "leavePay",
@@ -150,21 +171,47 @@ export function estimatePayroll(
   payPeriodType: PayPeriodType = "15th",
 ) {
   const dailyAllowance = emp.dailyAllowance || 0;
-  const actualDailyRate = (emp.dailySalary || 0) + dailyAllowance; // D5 equivalent
+  const actualDailyRate = (emp.dailySalary || 0) + dailyAllowance;
 
   const basicPay = actualDailyRate * p.daysWorked;
-  const overtimePay = (p.overtimeHours / 8.0) * actualDailyRate * 1.25; // 125% multiplier
+
+  const overtimePay = (p.overtimeHours / 8.0) * actualDailyRate * 1.25;
+
+  const sundayPay = (p.sundayHours / 8.0) * actualDailyRate * 1.3;
+
+  const regularWeekdayHolidayHours = Math.max(
+    0,
+    p.regularHolidayHours - p.regularHolidaySundayHours,
+  );
+
   const regularHolidayPay =
-    (p.regularHolidayHours / 8.0) * actualDailyRate * 2.0;
+    (regularWeekdayHolidayHours / 8.0) * actualDailyRate * 2.0 +
+    (p.regularHolidaySundayHours / 8.0) * actualDailyRate * 2.6 +
+    p.unworkedRegularHolidayDays * actualDailyRate;
+
+  const specialWeekdayHolidayHours = Math.max(
+    0,
+    p.specialNonWorkingHours - p.specialHolidaySundayHours,
+  );
+
   const specialHolidayPay =
-    (p.specialNonWorkingHours / 8.0) * actualDailyRate * 1.3;
+    (specialWeekdayHolidayHours / 8.0) * actualDailyRate * 1.3 +
+    (p.specialHolidaySundayHours / 8.0) * actualDailyRate * 1.69;
+
   const leavePay = (p.approvedLeaveHours / 8.0) * actualDailyRate;
 
   const gross =
-    basicPay + overtimePay + regularHolidayPay + specialHolidayPay + leavePay;
+    basicPay +
+    overtimePay +
+    sundayPay +
+    regularHolidayPay +
+    specialHolidayPay +
+    leavePay;
 
   const lateDeduction = (p.lateHours / 8.0) * actualDailyRate;
   const undertimeDeduction = (p.undertimeHours / 8.0) * actualDailyRate;
+
+  // Preserve the existing absence deduction behavior.
   const absentDeduction = 0;
 
   let sss = 0;
@@ -185,22 +232,11 @@ export function estimatePayroll(
         sss = monthlySss;
         philHealth = monthlyPhilHealth;
         pagIbig = monthlyPagIbig;
-      } else {
-        sss = 0;
-        philHealth = 0;
-        pagIbig = 0;
       }
-    } else {
-      // Monthly / End of Month
-      if (payPeriodType !== "15th") {
-        sss = monthlySss;
-        philHealth = monthlyPhilHealth;
-        pagIbig = monthlyPagIbig;
-      } else {
-        sss = 0;
-        philHealth = 0;
-        pagIbig = 0;
-      }
+    } else if (payPeriodType !== "15th") {
+      sss = monthlySss;
+      philHealth = monthlyPhilHealth;
+      pagIbig = monthlyPagIbig;
     }
   }
 
@@ -212,22 +248,27 @@ export function estimatePayroll(
     absentDeduction +
     p.cashAdvanceDeduction +
     govt;
+
   const rawNet = gross - deductions;
 
   return {
     basicPay: round2(basicPay),
     overtimePay: round2(overtimePay),
+    sundayPay: round2(sundayPay),
     regularHolidayPay: round2(regularHolidayPay),
     specialHolidayPay: round2(specialHolidayPay),
     leavePay: round2(leavePay),
+
     lateDeduction: round2(lateDeduction),
     undertimeDeduction: round2(undertimeDeduction),
     absentDeduction: round2(absentDeduction),
     cashAdvance: round2(p.cashAdvanceDeduction),
+
     govt: round2(govt),
     sss: round2(sss),
     philHealth: round2(philHealth),
     pagIbig: round2(pagIbig),
+
     gross: round2(gross),
     deductions: round2(deductions),
     net: Math.max(0, round2(rawNet)),

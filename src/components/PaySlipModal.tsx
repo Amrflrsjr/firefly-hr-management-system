@@ -12,6 +12,7 @@ export interface PaySlipData {
   dailyAllowance?: number;
   basicPay: number;
   overtimePay: number;
+  sundayPay: number;
   regularHolidayPay: number;
   specialHolidayPay: number;
   leavePay: number;
@@ -365,13 +366,19 @@ export default function PaySlipModal({
                 amount={paySlip.overtimePay}
               />
               <LineItem
-                label="Regular holiday pay"
-                hint="Paid at 200%"
-                amount={paySlip.regularHolidayPay}
+                label="Sunday pay"
+                hint="Paid at 130%"
+                amount={paySlip.sundayPay}
               />
               <LineItem
+                label="Regular holiday pay"
+                hint="200% weekday / 260% Sunday; includes eligible unworked regular holidays"
+                amount={paySlip.regularHolidayPay}
+              />
+
+              <LineItem
                 label="Special holiday pay"
-                hint="Paid at 130%"
+                hint="130% weekday / 169% Sunday"
                 amount={paySlip.specialHolidayPay}
               />
               {paySlip.leavePay > 0 && (

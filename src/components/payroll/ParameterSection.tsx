@@ -1,5 +1,13 @@
 import { useId, useState } from "react";
-import { Pencil, RotateCcw, TrendingUp, TrendingDown } from "lucide-react";
+import {
+  Pencil,
+  RotateCcw,
+  TrendingUp,
+  TrendingDown,
+  CalendarDays,
+  Sun,
+  SlidersHorizontal,
+} from "lucide-react";
 import type { PayrollParamKey, PayrollParams } from "./payrollUtils";
 
 export interface ParameterItem {
@@ -25,8 +33,14 @@ interface ParameterSectionProps {
   onReset: (key: PayrollParamKey) => void;
   onResetAll: (keys: PayrollParamKey[]) => void;
   fieldHelperText?: Record<string, string>;
-  /** Dynamic maximum limits per field key (e.g., cash advance total balance) */
   fieldMaxLimits?: Record<string, number>;
+}
+
+interface ParameterGroup {
+  title: string;
+  description: string;
+  icon: typeof CalendarDays;
+  keys: PayrollParamKey[];
 }
 
 export default function ParameterSection({
@@ -47,24 +61,99 @@ export default function ParameterSection({
   fieldMaxLimits,
 }: ParameterSectionProps) {
   const isEarnings = type === "earnings";
+
   const modifiedKeys = items
-    .filter((i) => overridden[i.key] && params[i.key] !== synced[i.key])
-    .map((i) => i.key);
+    .filter(
+      (item) => overridden[item.key] && params[item.key] !== synced[item.key],
+    )
+    .map((item) => item.key);
+
+  const regularWorkKeys: PayrollParamKey[] = [
+    "daysWorked",
+    "overtimeHours",
+    "sundayHours",
+    "approvedLeaveHours",
+  ];
+
+  const holidayWorkKeys: PayrollParamKey[] = [
+    "regularHolidayHours",
+    "regularHolidaySundayHours",
+    "unworkedRegularHolidayDays",
+    "specialNonWorkingHours",
+    "specialHolidaySundayHours",
+  ];
+
+  const groups: ParameterGroup[] = isEarnings
+    ? [
+        {
+          title: "Regular work",
+          description:
+            "Ordinary workdays, overtime, Sunday work, and approved leave.",
+          icon: CalendarDays,
+          keys: regularWorkKeys,
+        },
+        {
+          title: "Holiday work",
+          description:
+            "Holiday attendance and pay breakdowns. Sunday hours are included in the corresponding holiday totals.",
+          icon: Sun,
+          keys: holidayWorkKeys,
+        },
+      ]
+    : [
+        {
+          title: "Deductions and adjustments",
+          description: "Attendance deductions and other payroll adjustments.",
+          icon: SlidersHorizontal,
+          keys: items.map((item) => item.key),
+        },
+      ];
+
+  const groupedKeys = groups.flatMap((group) => group.keys);
+
+  // Keep any additional fields visible rather than silently omitting them.
+  const ungroupedItems = items.filter(
+    (item) => !groupedKeys.includes(item.key),
+  );
+
+  const renderField = (item: ParameterItem) => {
+    const customMax = fieldMaxLimits?.[item.key];
+    const effectiveMax = customMax !== undefined ? customMax : item.max;
+
+    return (
+      <ParameterField
+        key={item.key}
+        item={{ ...item, max: effectiveMax }}
+        value={params[item.key]}
+        syncedValue={synced[item.key]}
+        isOverridden={Boolean(overridden[item.key])}
+        loading={loading}
+        disabled={disabled}
+        helperText={fieldHelperText?.[item.key]}
+        onChange={(value) => onChange(item.key, value)}
+        onOverride={() => onOverride(item.key)}
+        onReset={() => onReset(item.key)}
+      />
+    );
+  };
 
   return (
     <section className="border border-slate-200 rounded-xl overflow-hidden bg-white">
+      {/* Main section header */}
       <div className="px-4 py-3 bg-slate-50/70 border-b border-slate-200 flex items-center justify-between gap-3">
         <div className="flex items-center gap-2 min-w-0">
           {isEarnings ? (
-            <TrendingUp size={15} className="text-emerald-600 shrink-0" />
+            <TrendingUp size={16} className="text-emerald-600 shrink-0" />
           ) : (
-            <TrendingDown size={15} className="text-rose-500 shrink-0" />
+            <TrendingDown size={16} className="text-rose-500 shrink-0" />
           )}
+
           <div className="min-w-0">
             <h3 className="text-sm font-bold text-slate-800">{title}</h3>
             <p className="text-xs text-slate-500">{description}</p>
           </div>
         </div>
+
         {modifiedKeys.length > 0 && !disabled && (
           <button
             type="button"
@@ -77,26 +166,66 @@ export default function ParameterSection({
         )}
       </div>
 
-      <div className="p-4 grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-5">
-        {items.map((item) => {
-          const customMax = fieldMaxLimits?.[item.key];
-          const effectiveMax = customMax !== undefined ? customMax : item.max;
+      <div className="p-4 space-y-6">
+        {groups.map((group) => {
+          const GroupIcon = group.icon;
+          const groupItems = items.filter((item) =>
+            group.keys.includes(item.key),
+          );
+
+          if (groupItems.length === 0) return null;
+
           return (
-            <ParameterField
-              key={item.key}
-              item={{ ...item, max: effectiveMax }}
-              value={params[item.key]}
-              syncedValue={synced[item.key]}
-              isOverridden={Boolean(overridden[item.key])}
-              loading={loading}
-              disabled={disabled}
-              helperText={fieldHelperText?.[item.key]}
-              onChange={(v) => onChange(item.key, v)}
-              onOverride={() => onOverride(item.key)}
-              onReset={() => onReset(item.key)}
-            />
+            <div key={group.title}>
+              {/* Group heading */}
+              <div className="flex items-start gap-2 mb-4">
+                <div className="mt-0.5 rounded-md bg-slate-100 p-1.5 text-slate-500">
+                  <GroupIcon size={14} />
+                </div>
+
+                <div>
+                  <h4 className="text-sm font-bold text-slate-800">
+                    {group.title}
+                  </h4>
+                  <p className="text-xs text-slate-500 mt-0.5">
+                    {group.description}
+                  </p>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-5 gap-y-5 pl-0 sm:pl-1">
+                {groupItems.map(renderField)}
+              </div>
+            </div>
           );
         })}
+
+        {/* Additional fields not covered by the predefined groups */}
+        {ungroupedItems.length > 0 && (
+          <div>
+            <div className="flex items-center gap-2 mb-4">
+              <SlidersHorizontal size={14} className="text-slate-500" />
+              <h4 className="text-sm font-bold text-slate-800">Other inputs</h4>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-5 gap-y-5">
+              {ungroupedItems.map(renderField)}
+            </div>
+          </div>
+        )}
+
+        {/* Editing guidance */}
+        {!disabled && (
+          <div className="border-t border-slate-100 pt-3 flex items-start gap-2">
+            <Pencil size={12} className="text-slate-400 mt-0.5 shrink-0" />
+            <p className="text-xs text-slate-500">
+              Values are taken from system records by default. Select{" "}
+              <span className="font-semibold text-slate-700">Edit</span> to
+              manually adjust a value. You can reset an edited value to its
+              system-record value.
+            </p>
+          </div>
+        )}
       </div>
     </section>
   );
@@ -112,7 +241,7 @@ interface ParameterFieldProps {
   loading: boolean;
   disabled: boolean;
   helperText?: string;
-  onChange: (v: number) => void;
+  onChange: (value: number) => void;
   onOverride: () => void;
   onReset: () => void;
 }
@@ -143,6 +272,7 @@ function ParameterField({
 
   const trimmed = text.trim();
   const parsed = trimmed === "" ? NaN : Number(trimmed);
+
   const error =
     trimmed === ""
       ? "Enter a value (0 if none)"
@@ -151,7 +281,7 @@ function ParameterField({
         : parsed < 0
           ? "Cannot be negative"
           : parsed > item.max
-            ? `Cannot exceed total balance (${item.max})`
+            ? `Cannot exceed maximum (${item.max})`
             : null;
 
   const isModified = isOverridden && value !== syncedValue;
@@ -159,7 +289,7 @@ function ParameterField({
 
   return (
     <div>
-      <div className="flex items-center justify-between mb-1.5 min-h-5">
+      <div className="flex items-center justify-between mb-1.5 min-h-5 gap-2">
         <label htmlFor={id} className="text-xs font-semibold text-slate-700">
           {item.label}
         </label>
@@ -169,7 +299,7 @@ function ParameterField({
             <button
               type="button"
               onClick={onReset}
-              className="inline-flex items-center gap-1 text-xs font-medium text-slate-500 hover:text-slate-800 cursor-pointer rounded focus-visible:outline-2 focus-visible:outline-amber-600"
+              className="shrink-0 inline-flex items-center gap-1 text-xs font-medium text-slate-500 hover:text-slate-800 cursor-pointer rounded focus-visible:outline-2 focus-visible:outline-amber-600"
             >
               <RotateCcw size={11} />
               {isModified ? "Reset" : "Cancel"}
@@ -179,7 +309,7 @@ function ParameterField({
               type="button"
               onClick={onOverride}
               aria-label={`Edit ${item.label} manually`}
-              className="inline-flex items-center gap-1 text-xs font-medium text-slate-500 hover:text-amber-800 cursor-pointer rounded focus-visible:outline-2 focus-visible:outline-amber-600"
+              className="shrink-0 inline-flex items-center gap-1 text-xs font-medium text-slate-500 hover:text-amber-800 cursor-pointer rounded focus-visible:outline-2 focus-visible:outline-amber-600"
             >
               <Pencil size={11} />
               Edit
@@ -201,12 +331,16 @@ function ParameterField({
           aria-describedby={editable && error ? errorId : undefined}
           onFocus={() => setFocused(true)}
           onBlur={() => setFocused(false)}
-          onWheel={(e) => e.currentTarget.blur()}
-          onChange={(e) => {
-            const raw = e.target.value;
+          onWheel={(event) => event.currentTarget.blur()}
+          onChange={(event) => {
+            const raw = event.target.value;
             setText(raw);
-            const n = raw.trim() === "" ? NaN : Number(raw);
-            if (!Number.isNaN(n) && n >= 0 && n <= item.max) onChange(n);
+
+            const number = raw.trim() === "" ? NaN : Number(raw);
+
+            if (!Number.isNaN(number) && number >= 0 && number <= item.max) {
+              onChange(number);
+            }
           }}
           className={`w-full h-10 border pl-3 pr-14 rounded-lg font-mono text-sm font-semibold transition-colors ${
             loading ? "animate-pulse" : ""
@@ -215,9 +349,10 @@ function ParameterField({
               ? "border-rose-400 bg-rose-50/40 text-slate-900 focus:outline-none focus:ring-2 focus:ring-rose-200"
               : editable
                 ? "border-amber-300 bg-amber-50/30 text-slate-900 focus:outline-none focus:border-(--primary) focus:ring-2 focus:ring-(--primary)/15"
-                : "border-slate-200 bg-white text-slate-800 focus:outline-none"
+                : "border-slate-200 bg-slate-50/50 text-slate-800 focus:outline-none"
           }`}
         />
+
         <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-xs text-slate-400">
           {item.unit}
         </span>
@@ -230,10 +365,10 @@ function ParameterField({
           </p>
         ) : isModified ? (
           <p className="text-amber-800">
-            <span className="font-semibold">Edited</span>
+            <span className="font-semibold">Manually adjusted</span>
             <span className="text-slate-500">
               {" "}
-              · system value {syncedValue} {item.unit}
+              · System value: {syncedValue} {item.unit}
             </span>
           </p>
         ) : helperText ? (

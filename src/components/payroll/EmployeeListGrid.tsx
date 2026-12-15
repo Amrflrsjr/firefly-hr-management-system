@@ -54,12 +54,12 @@ export default function EmployeeListGrid({
           emp,
           params,
           generated: generatedIds.has(emp.id),
-          estimate: estimatePayroll(emp, params),
+          estimate: estimatePayroll(emp, params, payPeriodType),
           noAttendance: params.daysWorked === 0,
           highOvertime: params.overtimeHours > HIGH_OVERTIME_HOURS,
         };
       }),
-    [employees, summaries, generatedIds],
+    [employees, summaries, generatedIds, payPeriodType],
   );
 
   const total = rows.length;
